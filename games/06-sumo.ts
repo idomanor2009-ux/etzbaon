@@ -1,5 +1,5 @@
 import { rankBy, type Ranking } from '../shared/cup.ts'
-import { bump, glide, ringSpots, type Body } from './base/arena.ts'
+import { bump, glide, ringSpots, turnTo, type Body } from './base/arena.ts'
 import { heats, type HeatView } from './base/heats.ts'
 import { checks, denim, drawChar, hoop, meMark, tag, TAU } from './art.ts'
 import { H, W, type Ctx, type Game, type Sim } from './types.ts'
@@ -74,6 +74,18 @@ function bout(ctx: Ctx): Sim<View> {
       })),
       r: Math.round(ring),
     }),
+    bot(id) {
+      const m = of(id)
+      if (m.outAt < Infinity) return false
+      const mid = Math.hypot(m.x - W / 2, m.y - H / 2)
+      const rivals = men.filter(o => o !== m && o.outAt === Infinity)
+      const near = rivals.reduce((a, b) => (Math.hypot(b.x - m.x, b.y - m.y) < Math.hypot(a.x - m.x, a.y - m.y) ? b : a), rivals[0])
+      if (!near) return false
+      const goal = mid > ring * 0.7 ? { x: W / 2, y: H / 2 } : near
+      const dist = Math.hypot(goal.x - m.x, goal.y - m.y)
+      if (m.hold >= 0) return m.hold < Math.min(0.7, dist / 650)
+      return Math.abs(turnTo(Math.atan2(goal.y - m.y, goal.x - m.x), m.a)) < 0.16 && ctx.rng() < 0.6
+    },
     rank: () => rank,
   }
 }

@@ -10,7 +10,7 @@ export type Look = { name: string; char: number; color: number }
 export type Mode = 'random' | 'pick'
 export type Phase = 'lobby' | 'intro' | 'play' | 'over' | 'results' | 'podium'
 
-export type PlayerInfo = Look & { id: string; ready: boolean; on: boolean; gone: boolean; score: number }
+export type PlayerInfo = Look & { id: string; ready: boolean; on: boolean; gone: boolean; bot: boolean; score: number }
 
 export type RoomInfo = {
   code: string
@@ -38,6 +38,7 @@ export type ClientMsg =
   | { t: 'back'; code: string; token: string }
   | { t: 'ready'; on: boolean }
   | { t: 'set'; rounds: number; mode: Mode; picks: number[] }
+  | { t: 'bot' } | { t: 'unbot'; id: string }
   | { t: 'start' } | { t: 'again' } | { t: 'leave' }
   /** Press or release. at = synced server time of the touch, v = the moment of the game that was on screen. */
   | { t: 'in'; d: boolean; at: number; v: number }
@@ -78,7 +79,8 @@ export function parse(raw: string): ClientMsg | null {
       return ROUND_OPTIONS.includes(m.rounds) && (m.mode === 'random' || m.mode === 'pick')
         && Array.isArray(m.picks) && m.picks.length <= 7 && m.picks.every((p: unknown) => int(p, 1, 50))
         ? { t: 'set', rounds: m.rounds, mode: m.mode, picks: m.picks } : null
-    case 'start': case 'again': case 'leave': return { t: m.t }
+    case 'unbot': return typeof m.id === 'string' && m.id.length === 8 ? { t: 'unbot', id: m.id } : null
+    case 'bot': case 'start': case 'again': case 'leave': return { t: m.t }
     case 'in': return typeof m.d === 'boolean' && time(m.at) && time(m.v) ? { t: 'in', d: m.d, at: m.at, v: m.v } : null
     case 'ping': return time(m.c) ? { t: 'ping', c: m.c } : null
     default: return null

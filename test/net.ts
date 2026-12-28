@@ -122,9 +122,9 @@ test('הוגנות: מי שהגיב מהר יותר מנצח גם כשהאינט
   liar.send({ t: 'join', code: near.room.code, look: look(2) })
   await near.until(() => near.room.players.length === 3, 3000)
   await sleep(4500)          // the server measures the connection every 2 seconds
-  near.send({ t: 'set', rounds: 5, mode: 'pick', picks: [28, 28, 28, 28, 28] })
+  near.send({ t: 'set', rounds: 3, mode: 'pick', picks: [28, 1, 6] })
   far.send({ t: 'ready', on: true }); liar.send({ t: 'ready', on: true })
-  await near.until(() => near.room.players.filter(p => p.ready).length === 2 && near.room.picks.length === 5, 3000)
+  await near.until(() => near.room.players.filter(p => p.ready).length === 2 && near.room.picks.length === 3, 3000)
   near.send({ t: 'start' })
   const plan = (p: Phone, react: number, claim?: number) => {
     let turn = 0

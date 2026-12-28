@@ -15,7 +15,7 @@ export const COLORS = [
 export const INK = '#15235C'
 
 type Look = { char: number; color: number }
-type Mood = 'happy' | 'fierce' | 'sad' | 'wow'
+export type Mood = 'happy' | 'fierce' | 'sad' | 'wow'
 type Opts = { look?: number; squash?: number; mood?: Mood }
 
 /** Six outlines that differ in shape, so nobody depends on color. All fit in a circle of radius r. */
@@ -159,6 +159,13 @@ export function tag(g: G, who: Who, x: number, y: number) { label(g, who.name, x
 
 /** Bouncing marker over my own character. y is the top of the character. */
 export function meMark(g: G, x: number, y: number, t: number) {
+  if (y < 95) {
+    // No room above: point at the character from below.
+    const b = y + 140 + Math.abs(Math.sin(t * 4)) * 12
+    g.fillStyle = '#fff'; g.strokeStyle = INK; g.lineWidth = 8; g.lineJoin = 'round'
+    g.beginPath(); g.moveTo(x, b); g.lineTo(x - 24, b + 28); g.lineTo(x + 24, b + 28); g.closePath(); g.stroke(); g.fill()
+    return label(g, 'אני', x, b + 54, 40, '#fff')
+  }
   const b = y - 22 - Math.abs(Math.sin(t * 4)) * 12
   g.fillStyle = '#fff'; g.strokeStyle = INK; g.lineWidth = 8; g.lineJoin = 'round'
   g.beginPath(); g.moveTo(x, b); g.lineTo(x - 24, b - 28); g.lineTo(x + 24, b - 28); g.closePath(); g.stroke(); g.fill()
@@ -248,4 +255,62 @@ export function trophy(g: G) {
     g.beginPath(); g.arc(50 + (i - (n - 1) / 2) * 8.4, 30 + row * 10, 1.9, 0, TAU); g.fill()
   }
   g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.roundRect(32, 25, 4, 26, 2); g.fill()
+}
+
+/** A felt mat with a stitched edge, over a darker table. */
+export function mat(g: G, b: Box, table: string, cloth: string, x = 0, y = 0, w = 1600, h = 900) {
+  softDots(g, b, table, cloth)
+  g.fillStyle = cloth
+  g.beginPath(); g.roundRect(x, y, w, h, 50); g.fill()
+  g.strokeStyle = '#FFC928'; g.lineWidth = 7; g.setLineDash([26, 18]); g.lineCap = 'round'
+  g.beginPath(); g.roundRect(x + 12, y + 12, w - 24, h - 24, 40); g.stroke()
+  g.setLineDash([])
+}
+
+/** A stitched felt block: walls, platforms, cards. */
+export function block(g: G, x: number, y: number, w: number, h: number, main: string, dark: string, round = 18) {
+  g.lineJoin = 'round'; g.lineCap = 'round'
+  g.fillStyle = main; g.strokeStyle = dark; g.lineWidth = 8
+  g.beginPath(); g.roundRect(x, y, w, h, round); g.fill(); g.stroke()
+  if (w < 50 || h < 50) return
+  g.lineWidth = 4; g.globalAlpha = 0.5; g.setLineDash([14, 11])
+  g.beginPath(); g.roundRect(x + 14, y + 14, w - 28, h - 28, Math.max(4, round - 8)); g.stroke()
+  g.setLineDash([]); g.globalAlpha = 1
+}
+
+/** Seconds left. Turns red at the end. */
+export function timeLeft(g: G, left: number, y = 48) { label(g, String(left), 800, y, left <= 5 ? 64 : 48, left <= 5 ? '#FFA3AB' : '#fff') }
+
+/** Where a round thing points. Starts outside the body. */
+export function pointer(g: G, x: number, y: number, a: number, from: number, len: number, color: string) {
+  g.save()
+  g.translate(x, y); g.rotate(a)
+  g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = INK; g.fillStyle = color
+  g.beginPath()
+  g.moveTo(len, 0); g.lineTo(len - 34, -26); g.lineTo(len - 34, -10); g.lineTo(from, -10)
+  g.lineTo(from, 10); g.lineTo(len - 34, 10); g.lineTo(len - 34, 26)
+  g.closePath(); g.stroke(); g.fill()
+  g.restore()
+}
+
+/** Name, or the marker for my own character. top is the top of the body. */
+export function mark(g: G, who: Who, x: number, top: number, t: number) {
+  if (who.me) meMark(g, x, top, t)
+  else tag(g, who, x, top - 14)
+}
+
+/** A toy car seen from above, with its driver. */
+export function car(g: G, who: { char: number; color: number }, x: number, y: number, a: number, r: number, mood?: Mood) {
+  const c = COLORS[who.color]
+  g.save()
+  g.translate(x, y); g.rotate(a)
+  g.lineJoin = 'round'
+  g.fillStyle = INK
+  for (const [i, j] of [[-0.8, -0.78], [0.72, -0.78], [-0.8, 0.78], [0.72, 0.78]]) { g.beginPath(); g.roundRect((i - 0.28) * r, (j - 0.16) * r, r * 0.56, r * 0.32, r * 0.1); g.fill() }
+  g.fillStyle = c.main; g.strokeStyle = c.dark; g.lineWidth = r * 0.12
+  g.beginPath(); g.roundRect(-r * 1.25, -r * 0.68, r * 2.5, r * 1.36, r * 0.45); g.fill(); g.stroke()
+  g.fillStyle = '#fff'
+  g.beginPath(); g.roundRect(r * 0.85, -r * 0.5, r * 0.24, r, r * 0.1); g.fill()
+  g.restore()
+  drawChar(g, who, x - Math.cos(a) * r * 0.15, y - Math.sin(a) * r * 0.15, r * 0.62, { look: a, mood })
 }

@@ -1,5 +1,5 @@
 import { rankBy, type Ranking } from '../shared/cup.ts'
-import { ringSpots } from './base/arena.ts'
+import { ringSpots, turnTo } from './base/arena.ts'
 import { heats, type HeatView } from './base/heats.ts'
 import { COLORS, drawChar, meMark, sequin, softDots, tag, TAU } from './art.ts'
 import { H, W, type Ctx, type Game, type Sim } from './types.ts'
@@ -120,6 +120,18 @@ function bout(ctx: Ctx): Sim<View> {
       left: Math.ceil(left),
       hud: Object.fromEntries(snakes.map(s => [s.id, s.ate])),
     }),
+    bot(id) {
+      const s = of(id)
+      if (s.diedAt < Infinity) return false
+      const star = stars.reduce((a, b) => (Math.hypot(b.x - s.x, b.y - s.y) < Math.hypot(a.x - s.x, a.y - s.y) ? b : a))
+      // A rival's body ahead matters more than any star.
+      const px = s.x + Math.cos(s.a) * 130, py = s.y + Math.sin(s.a) * 130
+      const danger = snakes.some(o => o !== s && o.diedAt === Infinity && bodies.get(o.id)!.some((v, i, b) => i % 2 === 0 && Math.hypot(v - px, b[i + 1] - py) < 95))
+      if (danger) return true
+      const err = turnTo(Math.atan2(star.y - s.y, star.x - s.x), s.a)
+      if (Math.abs(err) < 0.2) return false
+      return Math.sign(err) === s.dir || !s.down
+    },
     rank: () => rank,
   }
 }

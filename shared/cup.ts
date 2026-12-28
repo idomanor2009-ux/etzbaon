@@ -32,15 +32,21 @@ export function rankBy(ids: string[], score: (id: string) => number[]): Ranking 
   return rank
 }
 
+/** A new array in a fair random order. */
+export function shuffle<T>(list: T[], rng: () => number): T[] {
+  const out = [...list]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
 /** Random games with no repeats. Only when there are fewer games than rounds do we start over. */
 export function drawGames(all: number[], rounds: number, rng: () => number): number[] {
   const out: number[] = []
   while (out.length < rounds) {
-    const bag = [...all]
-    for (let i = bag.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1))
-      ;[bag[i], bag[j]] = [bag[j], bag[i]]
-    }
+    const bag = shuffle(all, rng)
     if (bag.length > 1 && bag[0] === out.at(-1)) bag.push(bag.shift()!)
     out.push(...bag)
   }

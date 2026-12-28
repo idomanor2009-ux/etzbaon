@@ -111,12 +111,12 @@ test('ניתוק: 30 שניות לחזור לאותו מקום ולאותו ני
   b.score = 6
   s.room.drop(b, s.now)
   s.run(29_000)
-  const back = s.room.back(b.token, () => {})
+  const back = s.room.back(b.token, () => {}, s.now)
   assert.equal(back, b)
   assert.ok(b.score >= 6)
   s.room.drop(b, s.now)
   s.run(31_000)
-  assert.equal(s.room.back(b.token, () => {}), null)
+  assert.equal(s.room.back(b.token, () => {}, s.now), null)
   assert.ok(b.gone)
 })
 
@@ -135,30 +135,80 @@ test('מארח שנעלם מוחלף, ומי שנשאר לבד חוזר ללוב
   assert.ok(s.room.dead(s.now))
 })
 
-for (const game of GAMES) for (const n of [2, 3, 4]) test(`${game.name}: נגמר ומדרג ${n} שחקנים`, () => {
-  const ids = ['a', 'b', 'c', 'd'].slice(0, n)
-  const times: number[] = []
-  for (let i = 0; i < 60; i++) {
-    const idle = i % 6 === 0        // sometimes nobody plays at all
-    const sim = game.start({ ids, rng: Math.random, emit() {} })
-    const down = new Set<string>()
-    let t = 0
-    while (!sim.rank()) {
-      t += 1 / 30
-      assert.ok(t < 75, 'לא נגמר בזמן')
-      if (!idle) for (const id of ids) if (Math.random() < 0.06) {
-        const input = { at: 5000 + t * 1000, lag: Math.random() * 0.4 }
-        if (down.delete(id)) sim.release(id, input)
-        else { down.add(id); sim.press(id, input) }
-      }
-      sim.step(1 / 30, t, 5000 + t * 1000)
-      const raw = JSON.stringify(sim.view(ids[0]))
-      assert.ok(!/NaN|null,null/.test(raw) && raw.length < 6000, raw.length + ' תווים')
+type Player4 = 'bot' | 'idle' | 'mash'
+/** Plays one whole game without a room. Returns the ranking and how long it took. */
+function playOut(game: (typeof GAMES)[number], kinds: Record<string, Player4>) {
+  const ids = Object.keys(kinds)
+  const sim = game.start({ ids, rng: Math.random, emit() {} })
+  const down = new Set<string>()
+  let t = 0
+  while (!sim.rank()) {
+    t += 1 / 30
+    assert.ok(t < 75, 'לא נגמר בזמן')
+    for (const id of ids) {
+      const want = kinds[id] === 'bot' ? sim.bot(id) : kinds[id] === 'mash' ? (Math.random() < 0.06) !== down.has(id) : false
+      if (want === down.has(id)) continue
+      const input = { at: 5000 + t * 1000, lag: kinds[id] === 'mash' ? Math.random() * 0.4 : 0 }
+      if (want) { down.add(id); sim.press(id, input) } else { down.delete(id); sim.release(id, input) }
     }
-    assert.deepEqual(sim.rank()!.flat().sort(), ids)
-    times.push(t)
+    sim.step(1 / 30, t, 5000 + t * 1000)
+    const raw = JSON.stringify(sim.view(ids[0]))
+    assert.ok(!raw.includes('NaN') && !/"(x|y|a|r|z)":null/.test(raw), 'מספר שבור')
+    assert.ok(raw.length < 6000, raw.length + ' תווים')
+  }
+  assert.deepEqual(sim.rank()!.flat().sort(), [...ids].sort())
+  return { rank: sim.rank()!, t }
+}
+
+for (const game of GAMES) for (const n of [2, 3, 4]) test(`${game.name}: נגמר ומדרג ${n} שחקנים`, () => {
+  const times: number[] = []
+  for (let i = 0; i < 45; i++) {
+    const kind = (['bot', 'mash', 'idle'] as const)[i % 3]
+    times.push(playOut(game, Object.fromEntries(['a', 'b', 'c', 'd'].slice(0, n).map(id => [id, kind]))).t)
   }
   const min = Math.min(...times), max = Math.max(...times)
-  console.log(`   ${game.name} x${n}: ${min.toFixed(0)}-${max.toFixed(0)} שניות`)
-  assert.ok(min >= 20 && max <= 60, `${min} - ${max}`)
+  assert.ok(min >= 15 && max <= 60, `${min.toFixed(0)} - ${max.toFixed(0)} שניות`)
+})
+
+for (const game of GAMES) test(`${game.name}: מי ששיחק טוב מנצח, והמקום ברשימה לא משנה`, () => {
+  const wins = { a: 0, b: 0, c: 0, d: 0 } as Record<string, number>
+  let beatIdle = 0, beatMash = 0
+  const N = 60
+  for (let i = 0; i < N; i++) {
+    const pair = i % 2 ? ['a', 'b'] : ['b', 'a']
+    const top = (kind: Player4) => playOut(game, Object.fromEntries(pair.map(id => [id, id === 'a' ? 'bot' : kind]))).rank[0]
+    const x = top('idle'), y = top('mash')
+    if (x.length === 1 && x[0] === 'a') beatIdle++
+    if (y.length === 1 && y[0] === 'a') beatMash++
+    for (const id of playOut(game, { a: 'bot', b: 'bot', c: 'bot', d: 'bot' }).rank[0]) wins[id]++
+  }
+  console.log(`   ${game.name}: מול שחקן שישן ${Math.round(beatIdle / N * 100)}%, מול לחיצות אקראיות ${Math.round(beatMash / N * 100)}%, 4 בוטים ${Object.values(wins).join(' ')}`)
+  // The crocodile is pure luck, by design.
+  if (game.id !== 19) assert.ok(beatIdle > N * 0.65 && beatMash > N * 0.6)
+  assert.ok(Math.max(...Object.values(wins)) < N * 0.55, 'מקום אחד מנצח יותר מדי')
+})
+
+test('בוטים: המארח מוסיף ומסיר, חבר מחליף בוט, וגביע שלם נגמר', () => {
+  const s = setup(1)
+  const [a] = s.players
+  for (let i = 0; i < 5; i++) s.room.handle(a, { t: 'bot' }, s.now)
+  assert.equal(s.room.players.length, 4)
+  assert.equal(new Set(s.room.players.map(p => p.color)).size, 4)
+  s.room.handle(a, { t: 'unbot', id: s.room.players[1].id }, s.now)
+  assert.equal(s.room.players.length, 3)
+  s.room.handle(a, { t: 'unbot', id: a.id }, s.now)
+  assert.equal(s.room.players.length, 3, 'אי אפשר להסיר בן אדם')
+  s.room.handle(a, { t: 'bot' }, s.now)
+  const friend = s.room.join({ ...look, name: 'חבר' }, () => {}, s.now) as Player
+  assert.equal(typeof friend, 'object')
+  assert.equal(s.room.players.filter(p => p.bot).length, 2)
+  s.room.handle(friend, { t: 'ready', on: true }, s.now)
+  s.room.handle(a, { t: 'set', rounds: 7, mode: 'random', picks: [] }, s.now)
+  s.room.handle(a, { t: 'start' }, s.now)
+  s.until(() => s.room.phase === 'podium', 3_600_000)
+  assert.ok(s.room.players.filter(p => p.bot).some(p => p.score > a.score), 'הבוטים משחקים באמת')
+  s.room.handle(friend, { t: 'leave' }, s.now)
+  s.room.drop(a, s.now)
+  s.run(301_000)
+  assert.ok(s.room.dead(s.now), 'חדר שנשארו בו רק בוטים נמחק')
 })

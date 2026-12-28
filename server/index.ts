@@ -137,7 +137,7 @@ export async function startServer(port: number) {
         else seat(r, p)
       } else if (m.t === 'back') {
         const r = rooms.get(m.code)
-        const p = r?.back(m.token, send)
+        const p = r?.back(m.token, send, now)
         if (r && p) seat(r, p)
         else tell({ t: 'err', m: 'המקום שלך בחדר כבר נסגר.', lost: true })
       }

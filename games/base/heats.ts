@@ -48,6 +48,7 @@ export function heats<V extends object>(ctx: Ctx, make: () => Sim<V>): Sim<HeatV
       }
     },
     view: id => ({ ...bout.view(id), cut: heat, heat, pts, won: endedAt < 0 ? null : bout.rank()![0] }),
+    bot: id => live(clock) && bout.bot(id),
     rank: () => done,
   }
 }

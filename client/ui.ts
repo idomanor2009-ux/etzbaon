@@ -90,6 +90,8 @@ export type LobbyActions = {
   start(): void
   leave(): void
   share(): void
+  bot(): void
+  unbot(id: string): void
 }
 
 let gridOpen = false
@@ -127,10 +129,11 @@ export function lobby(room: RoomInfo, me: string, url: string, act: LobbyActions
   const seats = h('section', { class: 'seats', 'aria-label': 'שחקנים' },
     ...Array.from({ length: MAX_PLAYERS }, (_, i) => {
       const p = room.players[i]
-      if (!p) return h('div', { class: 'seat empty' }, 'מקום פנוי')
-      const state = !p.on ? 'אין חיבור' : p.id === room.host ? 'מארח' : p.ready ? 'מוכן' : 'עוד לא מוכן'
+      if (!p) return isHost ? h('button', { type: 'button', class: 'seat empty', onclick: act.bot }, h('b', {}, '+'), 'הוספת בוט') : h('div', { class: 'seat empty' }, 'מקום פנוי')
+      const state = p.bot ? 'שחקן מחשב' : !p.on ? 'אין חיבור' : p.id === room.host ? 'מארח' : p.ready ? 'מוכן' : 'עוד לא מוכן'
       return h('div', { class: `seat${p.on ? '' : ' away'}${p.ready || p.id === room.host ? ' ready' : ''}`, style: tint(p) },
-        face(p), h('strong', {}, p.name), h('span', {}, p.id === me ? `${state} (אני)` : state))
+        face(p), h('strong', {}, p.name), h('span', {}, p.id === me ? `${state} (אני)` : state),
+        p.bot && isHost && h('button', { type: 'button', class: 'remove', 'aria-label': `הסרת ${p.name}`, onclick: () => act.unbot(p.id) }, '✕'))
     }))
 
   const seg = <T,>(label: string, options: [T, string][], now: T, pick: (v: T) => void) =>
@@ -158,7 +161,7 @@ export function lobby(room: RoomInfo, me: string, url: string, act: LobbyActions
     isHost && room.mode === 'pick' && button('plain', missing ? `בחירת משחקים (${room.picks.length} מתוך ${room.rounds})` : 'החלפת משחקים', () => { gridOpen = true; set({}) }),
   )
 
-  const why = here.length < 2 ? 'מחכים לעוד שחקן' : missing ? (missing === 1 ? 'נשאר לבחור משחק אחד' : `נשאר לבחור ${missing} משחקים`)
+  const why = here.length < 2 ? 'מחכים לעוד שחקן או בוט' : missing ? (missing === 1 ? 'נשאר לבחור משחק אחד' : `נשאר לבחור ${missing} משחקים`)
     : waiting.length ? (waiting.length === 1 ? `מחכים ל־${waiting[0].name}` : 'מחכים שכולם ילחצו מוכן') : ''
   const main = isHost
     ? button('gold big', why || 'מתחילים את הגביע', act.start, !!why)

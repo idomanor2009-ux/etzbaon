@@ -1,4 +1,5 @@
 import { rankBy, type Ranking } from '../shared/cup.ts'
+import { tapping } from './base/bots.ts'
 import { checks, COLORS, denim, drawChar, hoop, label, meMark, sequin, tag, TAU } from './art.ts'
 import { W, type Ctx, type Game, type Sim } from './types.ts'
 
@@ -26,9 +27,13 @@ function start(ctx: Ctx): Sim<View> {
   let restUntil = 0
   let sent: Sign | null = null
   let rank: Ranking | null = null
+  let clock = 0
+  let bots: Record<string, number> = {}     // how fast each bot reacts this turn
+  const tap = tapping()
 
   function deal(now: number) {
     turn++
+    bots = Object.fromEntries(ctx.ids.map(id => [id, 230 + ctx.rng() * 260]))
     res = {}; best = null; sent = null; signs = []
     let at = now + 1500 + ctx.rng() * 1200
     // The first turn is clean, so everyone learns the sign. After that come up to two fakes.
@@ -64,6 +69,7 @@ function start(ctx: Ctx): Sim<View> {
     },
     release() {},
     step(_dt, _t, now) {
+      clock = now
       if (rank) return
       if (go === Infinity) {
         if (now < restUntil) return
@@ -80,6 +86,7 @@ function start(ctx: Ctx): Sim<View> {
       }
     },
     view: () => ({ turn: Math.max(1, turn), sign: sent, res, best, hud: pts }),
+    bot: id => tap(id, !res[id] && clock >= go + bots[id]),
     rank: () => rank,
   }
 }

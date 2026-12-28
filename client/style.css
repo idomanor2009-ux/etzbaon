@@ -86,6 +86,8 @@ input::placeholder { color: #6A7BB5; opacity: 1; }
 .seat span { font-size: .88rem; }
 .seat:not(.ready) span { opacity: .75; }
 .seat.empty { background: none; color: var(--mist); }
+.seat.empty b { font-size: 2rem; line-height: 1; color: var(--gold); }
+.remove { position: absolute; z-index: 1; top: .1rem; left: .1rem; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: none; color: var(--d); font-weight: 700; }
 .mid { display: grid; grid-template-rows: 1fr auto; gap: .7rem; min-height: 0; }
 .settings { display: grid; align-content: center; gap: .5rem; min-height: 0; }
 .settings p { color: var(--mist); }

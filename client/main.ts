@@ -92,6 +92,8 @@ function render() {
       ready: on => { void goWide(); ask({ t: 'ready', on }) },
       start: () => { void goWide(); ask({ t: 'start' }) },
       leave, share,
+      bot: () => ask({ t: 'bot' }),
+      unbot: id => ask({ t: 'unbot', id }),
     }))
     screen.querySelector('.games')?.scrollTo(0, scroll)
   } else if (r.phase === 'results') show('results', results(r, me))

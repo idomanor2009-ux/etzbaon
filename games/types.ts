@@ -25,6 +25,8 @@ export type Sim<V = unknown> = {
   /** t: seconds since the start. now: server time in ms. */
   step(dt: number, t: number, now: number): void
   view(id: string): V
+  /** Should this player's finger be down right now? Plays for bots and for players who lost their connection. */
+  bot(id: string): boolean
   /** null while playing. */
   rank(): Ranking | null
 }

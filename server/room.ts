@@ -16,6 +16,7 @@ const LOBBY_BACK_MS = 300_000   // in the lobby people leave to WhatsApp to shar
 const HOST_AWAY_MS = 10_000
 const GAME_CAP_MS = 80_000      // a stuck game must never trap the room
 const MAX_TIE_BREAKS = 3
+const BOT_NAMES = ['בוט זוזו', 'בוט קיקי', 'בוט מומו', 'בוט לולו']
 
 export type Send = (raw: string) => void
 export type Player = PlayerInfo & { token: string; send: Send | null; offAt: number; rtt: number; down: boolean }
@@ -54,7 +55,15 @@ export class Room {
   /** Returns the new player, or a sentence that explains why not. The caller tells the phone who it is, and then calls sync(). */
   join(look: Look, send: Send, now: number): Player | string {
     if (this.phase !== 'lobby') return 'הגביע בחדר הזה כבר התחיל. אפשר להצטרף כשהוא ייגמר.'
+    // A friend is always better than a bot.
+    if (this.players.length >= MAX_PLAYERS) this.players = this.players.filter(p => p !== this.players.findLast(q => q.bot))
     if (this.players.length >= MAX_PLAYERS) return 'החדר מלא. יש בו כבר 4 שחקנים.'
+    const p = this.seat(look, send, now)
+    this.host ||= p.id
+    return p
+  }
+
+  private seat(look: Look, send: Send | null, now: number): Player {
     const free = (want: number, used: number[], count: number) => {
       while (used.includes(want)) want = (want + 1) % count
       return want
@@ -64,18 +73,18 @@ export class Room {
       name: look.name,
       char: free(look.char, this.players.map(q => q.char), CHAR_COUNT),
       color: free(look.color, this.players.map(q => q.color), COLOR_COUNT),
-      ready: false, on: true, gone: false, score: 0, send, offAt: now, rtt: 200, down: false,
+      ready: !send, on: true, gone: false, bot: !send, score: 0, send, offAt: now, rtt: 200, down: false,
     }
     this.players.push(p)
-    this.host ||= p.id
     return p
   }
 
-  back(token: string, send: Send): Player | null {
+  back(token: string, send: Send, now: number): Player | null {
     const p = this.players.find(q => q.token === token && !q.gone)
     if (!p) return null
     p.send?.(JSON.stringify({ t: 'moved' } satisfies ServerMsg))
     p.send = send
+    this.lift(p, now)
     p.on = true
     return p
   }
@@ -101,7 +110,7 @@ export class Room {
   private expel(p: Player) {
     if (this.phase === 'lobby' || this.phase === 'podium') this.players = this.players.filter(q => q !== p)
     else p.gone = true
-    if (p.id === this.host) this.host = this.players.find(q => q.on)?.id ?? this.players.find(q => !q.gone)?.id ?? ''
+    if (p.id === this.host) this.host = this.players.find(q => q.on && !q.bot)?.id ?? this.players.find(q => !q.gone && !q.bot)?.id ?? ''
   }
 
   private lift(p: Player, now: number) {
@@ -112,7 +121,7 @@ export class Room {
   /** Nobody is here any more and nobody is about to return. */
   dead(now: number): boolean {
     const wait = this.phase === 'lobby' || this.phase === 'podium' ? LOBBY_BACK_MS : BACK_MS
-    return this.players.every(p => p.gone || (!p.on && now - p.offAt > wait))
+    return this.players.every(p => p.bot || p.gone || (!p.on && now - p.offAt > wait))
   }
 
   // ---- messages ----
@@ -135,6 +144,14 @@ export class Room {
         this.picks = picks
         return this.sync()
       }
+      case 'bot':
+        if (this.phase !== 'lobby' || !isHost || this.players.length >= MAX_PLAYERS) return
+        this.seat({ name: BOT_NAMES.find(n => !this.players.some(q => q.name === n))!, char: Math.floor(this.rng() * CHAR_COUNT), color: Math.floor(this.rng() * COLOR_COUNT) }, null, now)
+        return this.sync()
+      case 'unbot':
+        if (this.phase !== 'lobby' || !isHost) return
+        this.players = this.players.filter(q => !(q.bot && q.id === m.id))
+        return this.sync()
       case 'start':
         if (isHost && this.canStart()) this.startCup(now)
         return
@@ -229,7 +246,7 @@ export class Room {
     this.phase = 'lobby'
     this.sim = null
     this.players = this.players.filter(p => !p.gone)
-    for (const p of this.players) { p.ready = false; p.score = 0 }
+    for (const p of this.players) { p.ready = p.bot; p.score = 0 }
     this.sync()
   }
 
@@ -244,6 +261,7 @@ export class Room {
       while (now - this.simAt >= TICK_MS) {
         this.simAt += TICK_MS
         stepped = true
+        if (this.phase === 'play') this.playBots()
         this.sim!.step(TICK_MS / 1000, (this.simAt - this.startAt) / 1000, this.simAt)
         if (this.phase === 'play' && (this.sim!.rank() || this.simAt - this.startAt > GAME_CAP_MS)) {
           this.phase = 'over'
@@ -257,12 +275,24 @@ export class Room {
     else if (this.phase === 'results' && now >= this.until) this.afterResults(now)
   }
 
+  /** Bots, and players whose connection is down, are played by the game itself. */
+  private playBots() {
+    for (const p of this.players) {
+      if (!this.active.includes(p.id) || !(p.bot || !p.on)) continue
+      const want = this.sim!.bot(p.id)
+      if (want === p.down) continue
+      p.down = want
+      if (want) this.sim!.press(p.id, { at: this.simAt, lag: 0 })
+      else this.sim!.release(p.id, { at: this.simAt, lag: 0 })
+    }
+  }
+
   private checkPeople(now: number) {
     const cup = this.phase !== 'lobby' && this.phase !== 'podium'
     let changed = false
     for (const p of this.players) if (!p.on && !p.gone && now - p.offAt > (cup ? BACK_MS : LOBBY_BACK_MS)) { this.expel(p); changed = true }
     const host = this.players.find(p => p.id === this.host)
-    const other = this.players.find(p => p.on && p !== host)
+    const other = this.players.find(p => p.on && !p.bot && p !== host)
     if (host && !host.on && other && now - host.offAt > HOST_AWAY_MS) { this.host = other.id; changed = true }
     if (cup && this.players.filter(p => !p.gone).length < 2) return this.toLobby()
     if (changed) this.sync()
@@ -273,7 +303,7 @@ export class Room {
   info(): RoomInfo {
     return {
       code: this.code, phase: this.phase, host: this.host, rounds: this.rounds, mode: this.mode, picks: this.picks,
-      players: this.players.map(({ id, name, char, color, ready, on, gone, score }) => ({ id, name, char, color, ready, on, gone, score })),
+      players: this.players.map(({ id, name, char, color, ready, on, gone, bot, score }) => ({ id, name, char, color, ready, on, gone, bot, score })),
       round: this.round, game: this.game, active: this.active, tie: this.tieBreaks > 0,
       introAt: this.introAt, startAt: this.startAt, gained: this.gained, champs: this.champs,
     }
