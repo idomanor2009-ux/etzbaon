@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#1D3272">
+  <meta name="description" content="משחק מסיבה לאצבע אחת, 2 עד 4 שחקנים, כל אחד מהטלפון שלו">
+  <title>אצבעון</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M24 14l7 40c3 30 35 30 38 0l7-40z' fill='%23FFC928' stroke='%23A86A00' stroke-width='5'/%3E%3Crect x='18' y='7' width='64' height='13' rx='6' fill='%23FFC928' stroke='%23A86A00' stroke-width='5'/%3E%3C/svg%3E">
+</head>
+<body data-screen="wait">
+  <canvas id="arena"></canvas>
+  <div id="hud"></div>
+  <div id="ripple"></div>
+  <main id="screen"></main>
+  <button id="mute" type="button"></button>
+  <div id="link" role="status" hidden>החיבור נותק. מתחברים מחדש…</div>
+  <div id="toast" role="alert"></div>
+  <div id="rotate"><div class="phone"></div><h2>סובבו את הטלפון לרוחב</h2><p>אם המסך לא מסתובב, בטלו את נעילת הסיבוב בהגדרות המהירות.</p></div>
+  <script type="module" src="/client/main.ts"></script>
+</body>
+</html>
